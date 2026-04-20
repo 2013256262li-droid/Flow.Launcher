@@ -196,6 +196,8 @@
 
     <system:String x:Key="flowlauncher_plugin_everything_not_found">找不到 Everything.exe</system:String>
     <system:String x:Key="flowlauncher_plugin_everything_install_issue">安装 Everything 失败，请手动安装</system:String>
+    <system:String x:Key="flowlauncher_plugin_everything_fallback_to_windows_index">Everything 不可用，已回退到 Windows 索引</system:String>
+    <system:String x:Key="flowlauncher_plugin_everything_fallback_tip">点击启动或安装 Everything</system:String>
 
     <!--  Native Context Menu  -->
     <system:String x:Key="plugin_explorer_native_context_menu_header">本机上下文菜单</system:String>
