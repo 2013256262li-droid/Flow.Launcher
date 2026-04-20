@@ -1358,16 +1358,14 @@ namespace Flow.Launcher.ViewModel
                 {
                     copiedItem.AsyncAction = async c =>
                     {
-                        // Use original history item to reflect correct result because properties like subtitle have been modified in copiedItem
+                        item.ExecutedDateTime = DateTime.Now;
+
                         var reflectResult = await ResultHelper.PopulateResultsAsync(item);
                         if (reflectResult != null)
                         {
-                            // Since some actions may need to hide the Flow window to execute
-                            // So let us populate the results of them
                             return await reflectResult.ExecuteAsync(c);
                         }
 
-                        // If we cannot get the result, fallback to re-query
                         App.API.BackToQueryResults();
                         App.API.ChangeQuery(copiedItem.Query);
                         return false;

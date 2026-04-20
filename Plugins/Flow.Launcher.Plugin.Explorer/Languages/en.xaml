@@ -199,6 +199,8 @@
 
     <system:String x:Key="flowlauncher_plugin_everything_not_found">Unable to find Everything.exe</system:String>
     <system:String x:Key="flowlauncher_plugin_everything_install_issue">Failed to install Everything, please install it manually</system:String>
+    <system:String x:Key="flowlauncher_plugin_everything_fallback_to_windows_index">Everything unavailable, falling back to Windows Index</system:String>
+    <system:String x:Key="flowlauncher_plugin_everything_fallback_tip">Click to launch or install Everything</system:String>
 
     <!--  Native Context Menu  -->
     <system:String x:Key="plugin_explorer_native_context_menu_header">Native Context Menu</system:String>

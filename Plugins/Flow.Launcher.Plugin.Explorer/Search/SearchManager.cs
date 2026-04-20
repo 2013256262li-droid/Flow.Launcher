@@ -142,8 +142,11 @@ namespace Flow.Launcher.Plugin.Explorer.Search
 
 
             var actions = activeActionKeywords.Keys.ToList();
-            //Merge Quick Access Link results for non-path searches.
             results.UnionWith(GetQuickAccessResultsFilteredByActionKeyword(query, actions));
+
+            var searchCompleted = false;
+            var fallbackUsed = false;
+
             try
             {
                 await foreach (var search in searchResults.WithCancellation(token).ConfigureAwait(false))
@@ -156,18 +159,80 @@ namespace Flow.Launcher.Plugin.Explorer.Search
 
                     results.Add(ResultManager.CreateResult(query, search));
                 }
+                searchCompleted = true;
             }
             catch (OperationCanceledException)
             {
                 return [.. results];
             }
-            catch (EngineNotAvailableException)
+            catch (EngineNotAvailableException ex)
             {
-                throw;
+                if (Settings.IndexSearchEngine == IndexSearchEngineOption.Everything ||
+                    Settings.ContentSearchEngine == ContentIndexSearchEngineOption.Everything)
+                {
+                    fallbackUsed = true;
+                    Context.API.LogDebug(ClassName, $"Everything not available, falling back to Windows Index. Error: {ex.Message}");
+
+                    var windowsIndexManager = new WindowsIndexSearchManager(Settings);
+
+                    if (activeActionKeywords.ContainsKey(ActionKeyword.FileContentSearchActionKeyword))
+                    {
+                        searchResults = windowsIndexManager.ContentSearchAsync("", query.Search, token);
+                        engineName = Enum.GetName(ContentIndexSearchEngineOption.WindowsIndex);
+                    }
+                    else
+                    {
+                        searchResults = windowsIndexManager.SearchAsync(query.Search, token);
+                        engineName = Enum.GetName(IndexSearchEngineOption.WindowsIndex);
+                    }
+
+                    try
+                    {
+                        await foreach (var search in searchResults.WithCancellation(token).ConfigureAwait(false))
+                        {
+                            if (search.Type == ResultType.File && IsExcludedFile(search))
+                                continue;
+
+                            if (IsResultTypeFilteredByActionKeyword(search.Type, actions))
+                                continue;
+
+                            results.Add(ResultManager.CreateResult(query, search));
+                        }
+                        searchCompleted = true;
+                    }
+                    catch (Exception fallbackEx)
+                    {
+                        Context.API.LogException(ClassName, $"Fallback to Windows Index also failed", fallbackEx);
+                        throw;
+                    }
+                }
+                else
+                {
+                    throw;
+                }
             }
             catch (Exception e)
             {
                 throw new SearchException(engineName, e.Message, e);
+            }
+
+            if (fallbackUsed && searchCompleted)
+            {
+                results.Add(new Result
+                {
+                    Title = Localize.flowlauncher_plugin_everything_fallback_to_windows_index(),
+                    SubTitle = Localize.flowlauncher_plugin_everything_fallback_tip(),
+                    IcoPath = "Images/index_error.png",
+                    Score = int.MaxValue,
+                    Action = _ =>
+                    {
+                        Context.API.ShowMsg(
+                            Localize.flowlauncher_plugin_everything_not_running(),
+                            Localize.flowlauncher_plugin_everything_click_to_launch_or_install()
+                        );
+                        return false;
+                    }
+                });
             }
 
             results.RemoveWhere(r => Settings.IndexSearchExcludedSubdirectoryPaths.Any(
