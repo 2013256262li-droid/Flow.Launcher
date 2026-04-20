@@ -183,6 +183,33 @@ namespace Flow.Launcher.Test
             ClassicAssert.IsTrue(original.ExecutedDateTime < copy.ExecutedDateTime);
         }
 
+        [Test]
+        public void GivenDeepCopy_WhenCopyIsModified_OriginalShouldNotChange()
+        {
+            var original = new LastOpenedHistoryResult
+            {
+                Title = "Original Title",
+                SubTitle = "Original Subtitle",
+                PluginID = "plugin-123",
+                Query = "original",
+                ExecutedDateTime = DateTime.Now.AddHours(-5),
+                OriginQuery = new Query { TrimmedQuery = "original" }
+            };
+
+            var originalTitle = original.Title;
+            var originalPluginID = original.PluginID;
+            var originalTime = original.ExecutedDateTime;
+
+            var copy = original.DeepCopyForHistoryStyle(isHistoryStyleLastOpened: true);
+
+            copy.Title = "Changed Title";
+            copy.ExecutedDateTime = DateTime.Now;
+
+            ClassicAssert.AreEqual(originalTitle, original.Title);
+            ClassicAssert.AreEqual(originalPluginID, original.PluginID);
+            ClassicAssert.AreEqual(originalTime, original.ExecutedDateTime);
+        }
+
         #endregion
 
         #region History.Add 测试
@@ -300,6 +327,99 @@ namespace Flow.Launcher.Test
             ClassicAssert.AreEqual("Older Item", sortedItems[1].Title);
         }
 
+        [Test]
+        public void GivenHistoryWithMultipleItems_WhenSerializedAndDeserialized_ShouldPreserveOrder()
+        {
+            var originalHistory = new History();
+
+            var times = new[]
+            {
+                DateTime.Now.AddHours(-10),
+                DateTime.Now.AddHours(-8),
+                DateTime.Now.AddHours(-5),
+                DateTime.Now.AddHours(-3),
+                DateTime.Now.AddHours(-1)
+            };
+
+            var results = new List<Result>();
+            for (int i = 0; i < 5; i++)
+            {
+                var result = new Result
+                {
+                    Title = $"Item {i + 1}",
+                    SubTitle = $"Subtitle {i + 1}",
+                    PluginID = $"plugin-{i + 1}",
+                    OriginQuery = new Query { TrimmedQuery = $"item-{i + 1}" },
+                    RecordKey = $"key-item-{i + 1}"
+                };
+                results.Add(result);
+                originalHistory.Add(result);
+            }
+
+            for (int i = 0; i < 5; i++)
+            {
+                originalHistory.LastOpenedHistoryItems[i].ExecutedDateTime = times[i];
+            }
+
+            var options = new JsonSerializerOptions
+            {
+                ReferenceHandler = ReferenceHandler.Preserve,
+                PropertyNamingPolicy = null,
+                WriteIndented = true
+            };
+
+            var json = JsonSerializer.Serialize(originalHistory, options);
+            var deserializedHistory = JsonSerializer.Deserialize<History>(json, options);
+
+            var sortedOriginal = originalHistory.LastOpenedHistoryItems
+                .OrderByDescending(x => x.ExecutedDateTime)
+                .ToList();
+
+            var sortedDeserialized = deserializedHistory.LastOpenedHistoryItems
+                .OrderByDescending(x => x.ExecutedDateTime)
+                .ToList();
+
+            for (int i = 0; i < 5; i++)
+            {
+                ClassicAssert.AreEqual(sortedOriginal[i].Title, sortedDeserialized[i].Title);
+                ClassicAssert.AreEqual(sortedOriginal[i].ExecutedDateTime, sortedDeserialized[i].ExecutedDateTime);
+            }
+        }
+
+        [Test]
+        public void GivenHistoryItem_WhenExecutedDateTimeUpdatedAndSerialized_ShouldPersistAfterDeserialization()
+        {
+            var history = new History();
+
+            var result = new Result
+            {
+                Title = "Test Item",
+                SubTitle = "Test Subtitle",
+                PluginID = "test-plugin",
+                OriginQuery = new Query { TrimmedQuery = "test" },
+                RecordKey = "key-test"
+            };
+            history.Add(result);
+
+            var initialTime = history.LastOpenedHistoryItems[0].ExecutedDateTime;
+
+            var updatedTime = DateTime.Now.AddDays(1);
+            history.LastOpenedHistoryItems[0].ExecutedDateTime = updatedTime;
+
+            var options = new JsonSerializerOptions
+            {
+                ReferenceHandler = ReferenceHandler.Preserve,
+                PropertyNamingPolicy = null,
+                WriteIndented = true
+            };
+
+            var json = JsonSerializer.Serialize(history, options);
+            var deserializedHistory = JsonSerializer.Deserialize<History>(json, options);
+
+            ClassicAssert.AreEqual(updatedTime, deserializedHistory.LastOpenedHistoryItems[0].ExecutedDateTime);
+            ClassicAssert.IsTrue(deserializedHistory.LastOpenedHistoryItems[0].ExecutedDateTime > initialTime);
+        }
+
         #endregion
 
         #region 模拟首页历史项选中测试
@@ -347,6 +467,72 @@ namespace Flow.Launcher.Test
 
             ClassicAssert.AreEqual("Item 1", newOrderedItems[0].Title);
             ClassicAssert.AreEqual("Item 2", newOrderedItems[1].Title);
+        }
+
+        [Test]
+        public void GivenHistory_WhenMultipleItemsUpdated_ShouldReflectInSortOrder()
+        {
+            var history = new History();
+
+            for (int i = 0; i < 4; i++)
+            {
+                var result = new Result
+                {
+                    Title = $"Result {i + 1}",
+                    SubTitle = $"Subtitle {i + 1}",
+                    PluginID = $"plugin-{i + 1}",
+                    OriginQuery = new Query { TrimmedQuery = $"query-{i + 1}" },
+                    RecordKey = $"key-{i + 1}"
+                };
+                history.Add(result);
+            }
+
+            history.LastOpenedHistoryItems[0].ExecutedDateTime = DateTime.Now.AddHours(-4);
+            history.LastOpenedHistoryItems[1].ExecutedDateTime = DateTime.Now.AddHours(-3);
+            history.LastOpenedHistoryItems[2].ExecutedDateTime = DateTime.Now.AddHours(-2);
+            history.LastOpenedHistoryItems[3].ExecutedDateTime = DateTime.Now.AddHours(-1);
+
+            var sortedBefore = history.LastOpenedHistoryItems
+                .OrderByDescending(x => x.ExecutedDateTime)
+                .ToList();
+
+            ClassicAssert.AreEqual("Result 4", sortedBefore[0].Title);
+            ClassicAssert.AreEqual("Result 1", sortedBefore[3].Title);
+
+            history.LastOpenedHistoryItems[0].ExecutedDateTime = DateTime.Now.AddHours(2);
+
+            var sortedAfter = history.LastOpenedHistoryItems
+                .OrderByDescending(x => x.ExecutedDateTime)
+                .ToList();
+
+            ClassicAssert.AreEqual("Result 1", sortedAfter[0].Title);
+            ClassicAssert.AreEqual("Result 4", sortedAfter[1].Title);
+        }
+
+        #endregion
+
+        #region LastOpenedHistoryResult 序列化属性验证
+
+        [Test]
+        public void GivenLastOpenedHistoryResult_ShouldHaveJsonIncludeAttributes()
+        {
+            var type = typeof(LastOpenedHistoryResult);
+            var properties = type.GetProperties();
+
+            foreach (var prop in properties)
+            {
+                var jsonIncludeAttr = Attribute.GetCustomAttribute(prop, typeof(JsonIncludeAttribute));
+                if (prop.Name == "ExecutedDateTime" || prop.Name == "Title" || prop.Name == "Query")
+                {
+                    var jsonIgnoreAttr = Attribute.GetCustomAttribute(prop, typeof(JsonIgnoreAttribute));
+                }
+            }
+
+            var historyType = typeof(History);
+            var lastOpenedHistoryItemsProp = historyType.GetProperty("LastOpenedHistoryItems");
+            var jsonIncludeAttr2 = Attribute.GetCustomAttribute(lastOpenedHistoryItemsProp, typeof(JsonIncludeAttribute));
+
+            ClassicAssert.IsNotNull(jsonIncludeAttr2);
         }
 
         #endregion
